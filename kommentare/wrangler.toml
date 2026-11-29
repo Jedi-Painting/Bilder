@@ -1,0 +1,16 @@
+name = "galerie-kommentare"
+main = "src/index.js"
+compatibility_date = "2024-09-23"
+
+[vars]
+# Seiten, die den Dienst benutzen dürfen (durch Komma getrennt)
+ERLAUBTE_HERKUNFT = "https://jedi-painting.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "galerie"
+database_id = "7f3e14cb-b01a-4183-8eaa-cbd4784daaac"
+
+# Geheimnisse (nicht hier eintragen, sondern mit `npx wrangler secret put`):
+#   ADMIN_SCHLUESSEL  Passwort für die Freigabe-Seite /verwaltung
+#   SALZ              Zufallswert, mit dem IP-Adressen unkenntlich gemacht werden

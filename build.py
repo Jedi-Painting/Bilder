@@ -30,7 +30,9 @@ VORSCHAU_KANTE = 800    # px, längste Kante der Vorschaubilder
 GROSS_KANTE = 2400      # px, längste Kante der Großansicht
 MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",
           "August", "September", "Oktober", "November", "Dezember"]
-NAMENSMUSTER = re.compile(r"^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?[_\s-]+(.+)$")
+# Dienst für Kommentare und Abstimmung (Ordner kommentare/); leer = ausgeschaltet
+API_URL = "https://galerie-kommentare.jedi-painting.workers.dev"
+NAMENSMUSTER =re.compile(r"^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?[_\s-]+(.+)$")
 
 
 def slug(text):
@@ -134,7 +136,7 @@ def seite(eintraege):
         lazy = "" if i < 6 else ' loading="lazy"'
         kacheln.append(
             f'<figure style="--r:{x["b"] / x["h"]:.4f}">'
-            f'<a href="gross/{x["name"]}.jpg" data-jahr="{x["sortierung"][:4]}" '
+            f'<a href="gross/{x["name"]}.jpg" data-id="{x["name"]}" data-jahr="{x["sortierung"][:4]}" '
             f'data-titel="{e(x["titel"])}" data-info="{e(unterzeile)}">'
             f'<img src="vorschau/{x["name"]}.jpg" width="{x["b"]}" height="{x["h"]}" '
             f'alt="{e(x["titel"])}"{lazy}></a>'
@@ -151,7 +153,7 @@ def seite(eintraege):
         leiste = ('<nav class="jahre" aria-label="Jahre">' + "".join(knoepfe) +
                   '<button type="button" id="abspielen" class="spiel">▶ Abspielen</button></nav>')
     return (VORLAGE.replace("{{INHALT}}", inhalt).replace("{{ANZAHL}}", anzahl)
-            .replace("{{JAHRE}}", leiste))
+            .replace("{{JAHRE}}", leiste).replace("{{API}}", API_URL))
 
 
 VORLAGE = """<!doctype html>
@@ -188,8 +190,23 @@ dialog img{max-width:calc(100vw - 24px);max-height:calc(100dvh - 96px);object-fi
 dialog p{margin:0;padding:12px 60px 0;text-align:center;font-size:.9rem;min-height:48px}
 dialog p b{font:400 1.05rem Georgia,serif;margin-right:.6em}
 dialog p span{color:#aaa}
-dialog button{position:absolute;border:0;background:none;color:#ddd;font-size:2rem;line-height:1;width:56px;height:56px;cursor:pointer;opacity:.75}
-dialog button:hover{opacity:1}
+dialog>button{position:absolute;border:0;background:none;color:#ddd;font-size:2rem;line-height:1;width:56px;height:56px;cursor:pointer;opacity:.75}
+dialog>button:hover{opacity:1}
+.reaktion{display:flex;gap:8px;justify-content:center;padding:8px 0 4px}
+.reaktion button,#reden form button{font:inherit;font-size:.9rem;color:#eee;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 14px;cursor:pointer}
+.reaktion button[aria-pressed="true"]{background:#eee;color:#111}
+#reden{position:absolute;top:0;right:0;bottom:0;width:min(380px,100vw);background:#1c1a18;color:#eee;padding:20px 18px;overflow-y:auto;box-shadow:-10px 0 40px rgba(0,0,0,.5);text-align:left}
+#reden h2{font:400 1.3rem Georgia,serif;margin:0 40px 12px 0}
+#reden-zu{position:absolute;top:10px;right:10px;border:0;background:none;color:#ddd;font-size:1.8rem;cursor:pointer}
+#reden ol{list-style:none;margin:0 0 18px;padding:0}
+#reden li{border-bottom:1px solid #333;padding:10px 0;font-size:.92rem;white-space:pre-wrap}
+#reden li b{display:block;font-size:.8rem;color:#aaa;font-weight:400;margin-bottom:2px}
+#reden input,#reden textarea{display:block;width:100%;font:inherit;font-size:.92rem;margin:0 0 8px;padding:8px;border-radius:6px;border:1px solid #555;background:#111;color:#eee}
+#reden textarea{min-height:90px;resize:vertical}
+#reden .falle{position:absolute;left:-9999px}
+#reden .klein{font-size:.78rem;color:#aaa}#reden .klein a{color:inherit}
+#meldung{font-size:.85rem;min-height:1.2em}
+@media (max-width:600px){#reden{top:auto;height:75dvh;width:100vw;border-radius:14px 14px 0 0}}
 #zu{top:6px;right:8px}#vor{right:4px;top:50%;margin-top:-28px}#rueck{left:4px;top:50%;margin-top:-28px}
 .jahre{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:1500px;margin:0 auto;padding:0 24px 20px}
 .jahre button{font:inherit;font-size:.9rem;border:1px solid var(--linie);background:var(--rahmen);color:var(--text);border-radius:999px;padding:6px 14px;cursor:pointer}
@@ -216,6 +233,24 @@ figure[hidden]{display:none}
 <button id="pause" aria-label="Diashow anhalten" hidden>❚❚</button>
 <img alt="">
 <p><b></b><span></span></p>
+<div class="reaktion" hidden>
+<button type="button" id="plus" aria-pressed="false" aria-label="Gefällt mir">👍 <span>0</span></button>
+<button type="button" id="minus" aria-pressed="false" aria-label="Gefällt mir nicht">👎 <span>0</span></button>
+<button type="button" id="reden-auf">💬 <span>0</span> Kommentare</button>
+</div>
+<aside id="reden" hidden>
+<button type="button" id="reden-zu" aria-label="Kommentare schließen">×</button>
+<h2>Kommentare</h2>
+<ol id="kommentarliste"></ol>
+<form id="kommentarform">
+<input name="name" maxlength="60" required placeholder="Ihr Name" autocomplete="nickname">
+<textarea name="text" maxlength="1000" required placeholder="Ihr Kommentar zu diesem Bild"></textarea>
+<input name="webseite" class="falle" tabindex="-1" autocomplete="off" aria-hidden="true">
+<button type="submit">Absenden</button>
+<p id="meldung" role="status"></p>
+<p class="klein">Kommentare erscheinen erst nach Freigabe. Hinweise zum Datenschutz: <a href="info.html#kommentare">Über diese Seite</a></p>
+</form>
+</aside>
 <div class="fortschritt"></div>
 </dialog>
 <script>
@@ -230,8 +265,41 @@ figure[hidden]{display:none}
     nr=(i+links.length)%links.length;var a=links[nr];
     bild.src=a.href;bild.alt=a.dataset.titel;titel.textContent=a.dataset.titel;info.textContent=a.dataset.info;
     new Image().src=links[(nr+1)%links.length].href;
+    lade(a);
     if(takt){balken.style.transition='none';balken.style.width='0';balken.offsetWidth;
       balken.style.transition='width '+DAUER+'ms linear';balken.style.width='100%';}
+  }
+  var API='{{API}}',reaktion=lupe.querySelector('.reaktion'),reden=document.getElementById('reden'),
+      plus=document.getElementById('plus'),minus=document.getElementById('minus'),
+      liste=document.getElementById('kommentarliste'),form=document.getElementById('kommentarform'),
+      meldung=document.getElementById('meldung'),aktuell='',stand={meine:0};
+  function zeigeDaten(d){
+    stand=d;plus.querySelector('span').textContent=d.plus;minus.querySelector('span').textContent=d.minus;
+    plus.setAttribute('aria-pressed',String(d.meine===1));minus.setAttribute('aria-pressed',String(d.meine===-1));
+    document.querySelector('#reden-auf span').textContent=d.kommentare.length;liste.textContent='';
+    d.kommentare.forEach(function(k){var li=document.createElement('li'),b=document.createElement('b');
+      b.textContent=k.name+' · '+new Date(k.zeit).toLocaleDateString('de-DE');li.appendChild(b);
+      li.appendChild(document.createTextNode(k.text));liste.appendChild(li);});
+    if(!d.kommentare.length){var li=document.createElement('li');li.textContent='Noch keine Kommentare.';liste.appendChild(li);}
+  }
+  function lade(a){
+    if(!API)return;aktuell=a.dataset.id;var id=aktuell;meldung.textContent='';
+    fetch(API+'/api/bild?id='+encodeURIComponent(id)).then(function(r){return r.json();})
+      .then(function(d){if(id===aktuell&&d.kommentare){reaktion.hidden=false;zeigeDaten(d);}}).catch(function(){});
+  }
+  function sende(pfad,daten){return fetch(API+pfad,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(daten)});}
+  function stimme(wert){stopp();var neu=stand.meine===wert?0:wert,id=aktuell;
+    sende('/api/stimme',{bild:id,wert:neu}).then(function(){lade(links[nr]);});}
+  if(API){
+    plus.onclick=function(){stimme(1);};minus.onclick=function(){stimme(-1);};
+    document.getElementById('reden-auf').onclick=function(){stopp();reden.hidden=false;};
+    document.getElementById('reden-zu').onclick=function(){reden.hidden=true;};
+    form.onsubmit=function(e){e.preventDefault();var f=new FormData(form),id=aktuell;meldung.textContent='Wird gesendet …';
+      sende('/api/kommentar',{bild:id,name:f.get('name'),text:f.get('text'),webseite:f.get('webseite')})
+        .then(function(r){if(r.status===429){meldung.textContent='Zu viele Kommentare – bitte später noch einmal.';return;}
+          if(!r.ok){meldung.textContent='Das hat nicht geklappt. Bitte Name und Text prüfen.';return;}
+          form.text.value='';meldung.textContent='Danke! Ihr Kommentar erscheint nach Freigabe.';})
+        .catch(function(){meldung.textContent='Keine Verbindung – bitte später noch einmal.';});};
   }
   function stopp(){if(takt){clearInterval(takt);takt=null;}pause.hidden=true;balken.style.transition='none';balken.style.width='0';}
   function start(){stopp();takt=setInterval(function(){zeige(nr+1);},DAUER);pause.hidden=false;}
@@ -254,12 +322,13 @@ figure[hidden]{display:none}
   pause.onclick=function(){stopp();};
   lupe.addEventListener('click',function(e){if(e.target===lupe)lupe.close();});
   lupe.addEventListener('keydown',function(e){
+    if(/INPUT|TEXTAREA/.test(e.target.tagName))return;
     if(e.key==='ArrowRight'){stopp();zeige(nr+1);}if(e.key==='ArrowLeft'){stopp();zeige(nr-1);}
     if(e.key===' '){e.preventDefault();takt?stopp():start();}});
   var x0=null;
   lupe.addEventListener('touchstart',function(e){x0=e.touches[0].clientX;},{passive:true});
   lupe.addEventListener('touchend',function(e){if(x0===null)return;var d=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(d)>50){stopp();zeige(nr+(d<0?1:-1));}});
-  lupe.addEventListener('close',function(){stopp();var a=links[nr];var aktiv=knoepfe.filter(function(k){return k.getAttribute('aria-pressed')==='true';})[0];
+  lupe.addEventListener('close',function(){stopp();reden.hidden=true;var a=links[nr];var aktiv=knoepfe.filter(function(k){return k.getAttribute('aria-pressed')==='true';})[0];
     filtere(aktiv?aktiv.dataset.jahr:'');if(a)a.focus();});
 })();
 </script>
@@ -306,6 +375,19 @@ um die Seite auszuliefern und den Dienst abzusichern. Rechtsgrundlage ist das be
 an einer sicheren und zuverlässigen Bereitstellung (Art. 6 Abs. 1 lit. f DSGVO). Auf diese Daten habe ich keinen Zugriff.
 Näheres steht in der
 <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement">Datenschutzerklärung von GitHub</a>.</p>
+<h2 id="kommentare">Kommentare und Bewertungen</h2>
+<p>Zu jedem Bild können Sie freiwillig „Gefällt mir“ / „Gefällt mir nicht“ abstimmen und einen Kommentar schreiben.
+Dafür werden der angegebene Name, der Kommentartext, Ihre Stimme und der Zeitpunkt gespeichert.
+Ihre IP-Adresse wird nicht im Klartext gespeichert, sondern nur als unumkehrbar verschlüsselter Prüfwert (gesalzener Hash),
+um Mehrfachabstimmungen und Spam zu begrenzen.
+Kommentare werden erst nach Prüfung durch mich veröffentlicht; Name und Text sind dann für alle Besucher sichtbar.
+Bitte geben Sie als Namen keine Daten an, die Sie nicht veröffentlicht sehen möchten.</p>
+<p>Die Speicherung erfolgt bei Cloudflare, Inc. (USA), über den Dienst Cloudflare Workers.
+Cloudflare verarbeitet beim Abruf technisch notwendige Zugriffsdaten wie die IP-Adresse.
+Rechtsgrundlage ist Ihre Einwilligung durch das Absenden (Art. 6 Abs. 1 lit. a DSGVO) bzw. mein berechtigtes Interesse
+am Schutz vor Missbrauch (Art. 6 Abs. 1 lit. f DSGVO). Näheres steht in der
+<a href="https://www.cloudflare.com/de-de/privacypolicy/">Datenschutzerklärung von Cloudflare</a>.
+Auf Wunsch lösche ich Ihren Kommentar – eine Nachricht über das GitHub-Profil genügt.</p>
 <p>Nach der DSGVO haben Sie das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Widerspruch
 sowie das Recht, sich bei einer Datenschutz-Aufsichtsbehörde zu beschweren.</p>
 </main>
