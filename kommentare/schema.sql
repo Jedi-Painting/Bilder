@@ -17,3 +17,11 @@ CREATE TABLE IF NOT EXISTS kommentare (
 );
 
 CREATE INDEX IF NOT EXISTS kommentare_bild ON kommentare (bild, freigegeben);
+
+-- Besucherzähler: je Tag und Besucher eine Zeile; die Kennung wechselt täglich
+CREATE TABLE IF NOT EXISTS besuche (
+  tag     TEXT    NOT NULL,   -- JJJJ-MM-TT
+  kennung TEXT    NOT NULL,
+  aufrufe INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (tag, kennung)
+);

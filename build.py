@@ -254,6 +254,7 @@ figure[hidden]{display:none}
 <div class="fortschritt"></div>
 </dialog>
 <script>
+(function(){var API='{{API}}';if(API&&!navigator.webdriver){try{fetch(API+'/api/besuch',{method:'POST',keepalive:true});}catch(e){}}})();
 (function(){
   var alle=[].slice.call(document.querySelectorAll('.galerie a')),lupe=document.getElementById('lupe');
   if(!alle.length||!lupe.showModal)return;
@@ -388,6 +389,13 @@ Rechtsgrundlage ist Ihre Einwilligung durch das Absenden (Art. 6 Abs. 1 lit. a D
 am Schutz vor Missbrauch (Art. 6 Abs. 1 lit. f DSGVO). Näheres steht in der
 <a href="https://www.cloudflare.com/de-de/privacypolicy/">Datenschutzerklärung von Cloudflare</a>.
 Auf Wunsch lösche ich Ihren Kommentar – eine Nachricht über das GitHub-Profil genügt.</p>
+<h2 id="besucher">Besucherzählung</h2>
+<p>Um zu sehen, wie oft die Galerie besucht wird, zählt die Seite Aufrufe – ohne Cookies und ohne Tracking-Dienste.
+Gespeichert werden je Tag nur ein Prüfwert, der aus IP-Adresse, Datum und einem geheimen Zufallswert gebildet wird
+und nicht auf die IP-Adresse zurückgerechnet werden kann, sowie die Zahl der Aufrufe.
+Weil der Prüfwert täglich wechselt, lassen sich Besuche verschiedener Tage nicht derselben Person zuordnen.
+Die Zählung erfolgt ebenfalls über Cloudflare Workers (siehe oben); Rechtsgrundlage ist mein berechtigtes Interesse
+an einer einfachen Reichweitenmessung (Art. 6 Abs. 1 lit. f DSGVO).</p>
 <p>Nach der DSGVO haben Sie das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Widerspruch
 sowie das Recht, sich bei einer Datenschutz-Aufsichtsbehörde zu beschweren.</p>
 </main>

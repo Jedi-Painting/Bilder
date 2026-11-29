@@ -28,9 +28,9 @@ function json(daten, status = 200, koepfe = {}) {
 }
 
 // Statt der IP-Adresse wird nur ein gesalzener Hash gespeichert.
-async function kennung(req, env) {
+async function kennung(req, env, zusatz = "") {
   const ip = req.headers.get("CF-Connecting-IP") || "unbekannt";
-  const daten = new TextEncoder().encode(`${env.SALZ || ""}|${ip}`);
+  const daten = new TextEncoder().encode(`${env.SALZ || ""}|${zusatz}|${ip}`);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", daten));
   return [...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -124,6 +124,37 @@ async function kommentar(req, env, cors, ctx, url) {
   return json({ ok: true }, 200, cors);
 }
 
+function heute() {
+  return new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }); // JJJJ-MM-TT
+}
+
+// Zählt einen Seitenaufruf. Die Kennung enthält das Datum und ist daher nicht über Tage verknüpfbar.
+async function besuch(req, env, cors) {
+  const ua = req.headers.get("User-Agent") || "";
+  if (/bot|crawl|spider|slurp|preview|headless/i.test(ua)) return new Response(null, { status: 204, headers: cors });
+  const tag = heute();
+  const ich = await kennung(req, env, tag);
+  await env.DB.prepare(
+    "INSERT INTO besuche (tag, kennung, aufrufe) VALUES (?, ?, 1) " +
+      "ON CONFLICT (tag, kennung) DO UPDATE SET aufrufe = aufrufe + 1"
+  )
+    .bind(tag, ich)
+    .run();
+  return new Response(null, { status: 204, headers: cors });
+}
+
+async function statistik(env) {
+  const tag = heute();
+  const [gesamt, heuteR, tage] = await env.DB.batch([
+    env.DB.prepare("SELECT COUNT(*) AS besucher, COALESCE(SUM(aufrufe), 0) AS aufrufe FROM besuche"),
+    env.DB.prepare("SELECT COUNT(*) AS besucher, COALESCE(SUM(aufrufe), 0) AS aufrufe FROM besuche WHERE tag = ?").bind(tag),
+    env.DB.prepare(
+      "SELECT tag, COUNT(*) AS besucher, SUM(aufrufe) AS aufrufe FROM besuche GROUP BY tag ORDER BY tag DESC LIMIT 30"
+    ),
+  ]);
+  return { gesamt: gesamt.results[0], heute: heuteR.results[0], tage: tage.results };
+}
+
 function berechtigt(req, env) {
   const soll = env.ADMIN_SCHLUESSEL || "";
   return soll.length >= 12 && req.headers.get("Authorization") === `Bearer ${soll}`;
@@ -141,6 +172,9 @@ async function verwaltung(req, env, url) {
       "SELECT id, bild, name, text, zeit, freigegeben FROM kommentare ORDER BY freigegeben, zeit DESC LIMIT 300"
     ).all();
     return json({ kommentare: r.results });
+  }
+  if (url.pathname === "/verwaltung/statistik" && req.method === "GET") {
+    return json(await statistik(env));
   }
   if (url.pathname === "/verwaltung/aktion" && req.method === "POST") {
     const d = await leseJson(req);
@@ -166,6 +200,7 @@ export default {
     try {
       if (url.pathname === "/api/bild" && req.method === "GET") return await bildDaten(req, env, url, cors);
       if (url.pathname === "/api/stimme" && req.method === "POST") return await stimme(req, env, cors);
+      if (url.pathname === "/api/besuch" && req.method === "POST") return await besuch(req, env, cors);
       if (url.pathname === "/api/kommentar" && req.method === "POST") return await kommentar(req, env, cors, ctx, url);
       if (url.pathname.startsWith("/verwaltung")) return await verwaltung(req, env, url);
       return json({ fehler: "unbekannt" }, 404, cors);
@@ -191,6 +226,7 @@ input{font:inherit;padding:6px 10px;width:260px}
 </style></head><body><main>
 <h1>Kommentare freigeben</h1>
 <form id="anmelden"><input type="password" id="pw" placeholder="Passwort" autocomplete="current-password"> <button>Anmelden</button></form>
+<div id="statistik" class="k" hidden></div>
 <p id="hinweis" class="meta"></p><div id="liste"></div>
 </main><script>
 var pw=sessionStorage.getItem('pw')||'';
@@ -205,6 +241,12 @@ var t=document.createElement('div');t.className='text';t.textContent=k.text;e.ap
 if(!k.freigegeben){var f=document.createElement('button');f.textContent='Freigeben';f.onclick=function(){anfrage('/verwaltung/aktion',{id:k.id,aktion:'freigeben'}).then(laden)};e.appendChild(f)}
 var x=document.createElement('button');x.textContent='Löschen';x.onclick=function(){if(confirm('Kommentar löschen?'))anfrage('/verwaltung/aktion',{id:k.id,aktion:'loeschen'}).then(laden)};e.appendChild(x);
 l.appendChild(e)})})}
+function statistik(){anfrage('/verwaltung/statistik').then(function(r){return r.ok?r.json():null}).then(function(s){if(!s)return;
+var b=document.getElementById('statistik');b.hidden=false;b.textContent='';
+var h=document.createElement('div');h.innerHTML='<b>Besucher</b>';b.appendChild(h);
+var z=document.createElement('div');z.textContent='Heute: '+s.heute.besucher+' Besucher, '+s.heute.aufrufe+' Aufrufe · Gesamt: '+s.gesamt.besucher+' Besuche, '+s.gesamt.aufrufe+' Aufrufe';b.appendChild(z);
+var t=document.createElement('div');t.className='meta';t.textContent='Letzte Tage: '+s.tage.map(function(d){return d.tag.slice(8,10)+'.'+d.tag.slice(5,7)+'. '+d.besucher}).join(' · ');b.appendChild(t)})}
+var altLaden=laden;laden=function(){altLaden();statistik()};
 document.getElementById('anmelden').onsubmit=function(e){e.preventDefault();pw=document.getElementById('pw').value;sessionStorage.setItem('pw',pw);laden()};
 if(pw)laden();
 </script></body></html>`;
