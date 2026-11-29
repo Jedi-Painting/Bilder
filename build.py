@@ -134,7 +134,8 @@ def seite(eintraege):
         lazy = "" if i < 6 else ' loading="lazy"'
         kacheln.append(
             f'<figure style="--r:{x["b"] / x["h"]:.4f}">'
-            f'<a href="gross/{x["name"]}.jpg" data-titel="{e(x["titel"])}" data-info="{e(unterzeile)}">'
+            f'<a href="gross/{x["name"]}.jpg" data-jahr="{x["sortierung"][:4]}" '
+            f'data-titel="{e(x["titel"])}" data-info="{e(unterzeile)}">'
             f'<img src="vorschau/{x["name"]}.jpg" width="{x["b"]}" height="{x["h"]}" '
             f'alt="{e(x["titel"])}"{lazy}></a>'
             f'<figcaption><strong>{e(x["titel"])}</strong><span>{e(unterzeile)}</span></figcaption>'
@@ -142,7 +143,15 @@ def seite(eintraege):
     inhalt = ('<main class="galerie">' + "\n".join(kacheln) + "</main>") if kacheln else \
         '<p class="leer">Noch keine Bilder – die ersten Gemälde folgen bald.</p>'
     anzahl = f"{len(eintraege)} Gemälde" if eintraege else ""
-    return VORLAGE.replace("{{INHALT}}", inhalt).replace("{{ANZAHL}}", anzahl)
+    jahre = sorted({x["sortierung"][:4] for x in eintraege}, reverse=True)
+    leiste = ""
+    if eintraege:
+        knoepfe = ['<button type="button" data-jahr="" aria-pressed="true">Alle</button>']
+        knoepfe += [f'<button type="button" data-jahr="{j}" aria-pressed="false">{j}</button>' for j in jahre]
+        leiste = ('<nav class="jahre" aria-label="Jahre">' + "".join(knoepfe) +
+                  '<button type="button" id="abspielen" class="spiel">▶ Abspielen</button></nav>')
+    return (VORLAGE.replace("{{INHALT}}", inhalt).replace("{{ANZAHL}}", anzahl)
+            .replace("{{JAHRE}}", leiste))
 
 
 VORLAGE = """<!doctype html>
@@ -182,6 +191,13 @@ dialog p span{color:#aaa}
 dialog button{position:absolute;border:0;background:none;color:#ddd;font-size:2rem;line-height:1;width:56px;height:56px;cursor:pointer;opacity:.75}
 dialog button:hover{opacity:1}
 #zu{top:6px;right:8px}#vor{right:4px;top:50%;margin-top:-28px}#rueck{left:4px;top:50%;margin-top:-28px}
+.jahre{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:1500px;margin:0 auto;padding:0 24px 20px}
+.jahre button{font:inherit;font-size:.9rem;border:1px solid var(--linie);background:var(--rahmen);color:var(--text);border-radius:999px;padding:6px 14px;cursor:pointer}
+.jahre button[aria-pressed="true"]{background:var(--text);color:var(--grund);border-color:var(--text)}
+.jahre .spiel{border-color:var(--text);font-weight:600}
+figure[hidden]{display:none}
+#pause{top:6px;left:8px;font-size:1.4rem}
+.fortschritt{position:absolute;left:0;bottom:0;height:3px;width:0;background:#ddd;opacity:.6}
 @media (max-width:600px){.galerie{padding:8px 14px 48px;gap:22px 14px}figure{flex-basis:calc(var(--r)*220px)}header{padding-top:36px}}
 </style>
 </head>
@@ -190,35 +206,61 @@ dialog button:hover{opacity:1}
 <h1>Jedi Painting</h1>
 <p>{{ANZAHL}}</p>
 </header>
+{{JAHRE}}
 {{INHALT}}
 <footer>© Andreas Jedek · Alle Rechte an den Bildern vorbehalten · <a href="info.html">Über diese Seite &amp; Datenschutz</a></footer>
 <dialog id="lupe" aria-label="Großansicht">
 <button id="zu" aria-label="Schließen">×</button>
 <button id="rueck" aria-label="Vorheriges Bild">‹</button>
 <button id="vor" aria-label="Nächstes Bild">›</button>
+<button id="pause" aria-label="Diashow anhalten" hidden>❚❚</button>
 <img alt="">
 <p><b></b><span></span></p>
+<div class="fortschritt"></div>
 </dialog>
 <script>
 (function(){
-  var links=[].slice.call(document.querySelectorAll('.galerie a')),lupe=document.getElementById('lupe');
-  if(!links.length||!lupe.showModal)return;
-  var bild=lupe.querySelector('img'),titel=lupe.querySelector('b'),info=lupe.querySelector('span'),nr=0;
+  var alle=[].slice.call(document.querySelectorAll('.galerie a')),lupe=document.getElementById('lupe');
+  if(!alle.length||!lupe.showModal)return;
+  var bild=lupe.querySelector('img'),titel=lupe.querySelector('b'),info=lupe.querySelector('span'),
+      pause=document.getElementById('pause'),balken=lupe.querySelector('.fortschritt'),
+      knoepfe=[].slice.call(document.querySelectorAll('.jahre [data-jahr]')),
+      links=alle,nr=0,takt=null,DAUER=4000;
   function zeige(i){
     nr=(i+links.length)%links.length;var a=links[nr];
     bild.src=a.href;bild.alt=a.dataset.titel;titel.textContent=a.dataset.titel;info.textContent=a.dataset.info;
-    var n=links[(nr+1)%links.length];new Image().src=n.href;
+    new Image().src=links[(nr+1)%links.length].href;
+    if(takt){balken.style.transition='none';balken.style.width='0';balken.offsetWidth;
+      balken.style.transition='width '+DAUER+'ms linear';balken.style.width='100%';}
   }
-  links.forEach(function(a,i){a.addEventListener('click',function(e){e.preventDefault();zeige(i);lupe.showModal();});});
+  function stopp(){if(takt){clearInterval(takt);takt=null;}pause.hidden=true;balken.style.transition='none';balken.style.width='0';}
+  function start(){stopp();takt=setInterval(function(){zeige(nr+1);},DAUER);pause.hidden=false;}
+  function filtere(jahr){
+    links=alle.filter(function(a){return !jahr||a.dataset.jahr===jahr;});
+    alle.forEach(function(a){a.parentNode.hidden=!!jahr&&a.dataset.jahr!==jahr;});
+    knoepfe.forEach(function(k){k.setAttribute('aria-pressed',String(k.dataset.jahr===jahr));});
+    var s=document.getElementById('abspielen');if(s)s.textContent='▶ '+(jahr?jahr+' abspielen':'Alle abspielen');
+  }
+  knoepfe.forEach(function(k){k.addEventListener('click',function(){filtere(k.dataset.jahr);});});
+  var spiel=document.getElementById('abspielen');
+  if(spiel){filtere('');spiel.addEventListener('click',function(){
+    var b=links.slice().reverse();links=b;nr=0;lupe.showModal();start();zeige(0);});}
+  alle.forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();
+    stopp();var aktiv=knoepfe.filter(function(k){return k.getAttribute('aria-pressed')==='true';})[0];
+    filtere(aktiv?aktiv.dataset.jahr:'');zeige(links.indexOf(a));lupe.showModal();});});
   document.getElementById('zu').onclick=function(){lupe.close();};
-  document.getElementById('vor').onclick=function(){zeige(nr+1);};
-  document.getElementById('rueck').onclick=function(){zeige(nr-1);};
+  document.getElementById('vor').onclick=function(){stopp();zeige(nr+1);};
+  document.getElementById('rueck').onclick=function(){stopp();zeige(nr-1);};
+  pause.onclick=function(){stopp();};
   lupe.addEventListener('click',function(e){if(e.target===lupe)lupe.close();});
-  lupe.addEventListener('keydown',function(e){if(e.key==='ArrowRight')zeige(nr+1);if(e.key==='ArrowLeft')zeige(nr-1);});
+  lupe.addEventListener('keydown',function(e){
+    if(e.key==='ArrowRight'){stopp();zeige(nr+1);}if(e.key==='ArrowLeft'){stopp();zeige(nr-1);}
+    if(e.key===' '){e.preventDefault();takt?stopp():start();}});
   var x0=null;
   lupe.addEventListener('touchstart',function(e){x0=e.touches[0].clientX;},{passive:true});
-  lupe.addEventListener('touchend',function(e){if(x0===null)return;var d=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(d)>50)zeige(nr+(d<0?1:-1));});
-  lupe.addEventListener('close',function(){links[nr].focus();});
+  lupe.addEventListener('touchend',function(e){if(x0===null)return;var d=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(d)>50){stopp();zeige(nr+(d<0?1:-1));}});
+  lupe.addEventListener('close',function(){stopp();var a=links[nr];var aktiv=knoepfe.filter(function(k){return k.getAttribute('aria-pressed')==='true';})[0];
+    filtere(aktiv?aktiv.dataset.jahr:'');if(a)a.focus();});
 })();
 </script>
 </body>
