@@ -86,7 +86,25 @@ async function stimme(req, env, cors) {
   return json({ ok: true }, 200, cors);
 }
 
-async function kommentar(req, env, cors) {
+// E-Mail-Hinweis über Resend (nur wenn RESEND_KEY und BENACHRICHTIGUNG gesetzt sind).
+// Bewusst ohne Name und Text des Kommentars – nur der Hinweis, dass etwas wartet.
+async function benachrichtige(env, bild, url) {
+  if (!env.RESEND_KEY || !env.BENACHRICHTIGUNG) return;
+  const verwaltung = `${url.origin}/verwaltung`;
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.RESEND_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      from: env.ABSENDER || "Galerie <onboarding@resend.dev>",
+      to: [env.BENACHRICHTIGUNG],
+      subject: "Neuer Kommentar wartet auf Freigabe",
+      text: `Zum Bild „${bild}“ ist ein neuer Kommentar eingegangen.\n\nFreigeben oder löschen:\n${verwaltung}\n`,
+    }),
+  });
+  if (!r.ok) console.error("Resend", r.status, await r.text());
+}
+
+async function kommentar(req, env, cors, ctx, url) {
   const d = await leseJson(req);
   if (d.webseite) return json({ ok: true }, 200, cors); // Falle für Spam-Programme
   const name = String(d.name || "").trim().slice(0, 60);
@@ -102,6 +120,7 @@ async function kommentar(req, env, cors) {
   )
     .bind(d.bild, name, text, Date.now(), ich)
     .run();
+  ctx.waitUntil(benachrichtige(env, d.bild, url).catch((e) => console.error(e)));
   return json({ ok: true }, 200, cors);
 }
 
@@ -140,14 +159,14 @@ async function verwaltung(req, env, url) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const cors = corsKoepfe(env, req);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     try {
       if (url.pathname === "/api/bild" && req.method === "GET") return await bildDaten(req, env, url, cors);
       if (url.pathname === "/api/stimme" && req.method === "POST") return await stimme(req, env, cors);
-      if (url.pathname === "/api/kommentar" && req.method === "POST") return await kommentar(req, env, cors);
+      if (url.pathname === "/api/kommentar" && req.method === "POST") return await kommentar(req, env, cors, ctx, url);
       if (url.pathname.startsWith("/verwaltung")) return await verwaltung(req, env, url);
       return json({ fehler: "unbekannt" }, 404, cors);
     } catch (e) {

@@ -14,3 +14,5 @@ database_id = "7f3e14cb-b01a-4183-8eaa-cbd4784daaac"
 # Geheimnisse (nicht hier eintragen, sondern mit `npx wrangler secret put`):
 #   ADMIN_SCHLUESSEL  Passwort für die Freigabe-Seite /verwaltung
 #   SALZ              Zufallswert, mit dem IP-Adressen unkenntlich gemacht werden
+#   RESEND_KEY        API-Schlüssel von resend.com für den E-Mail-Hinweis (optional)
+#   BENACHRICHTIGUNG  E-Mail-Adresse, die bei neuen Kommentaren benachrichtigt wird (optional)
