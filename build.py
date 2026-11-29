@@ -183,6 +183,7 @@ figcaption span{color:var(--leise);font-size:.8rem}
 .leer{text-align:center;color:var(--leise);padding:60px 24px}
 footer{border-top:1px solid var(--linie);padding:24px;text-align:center;color:var(--leise);font-size:.8rem}
 footer a{color:inherit}
+.zaehler{display:inline-block;margin-top:8px;font-variant-numeric:tabular-nums;letter-spacing:.04em}
 dialog{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:rgba(12,11,10,.96);color:#eee}
 dialog::backdrop{background:#000}
 dialog[open]{display:flex;flex-direction:column;align-items:center;justify-content:center}
@@ -225,7 +226,7 @@ figure[hidden]{display:none}
 </header>
 {{JAHRE}}
 {{INHALT}}
-<footer>© Andreas Jedek · Alle Rechte an den Bildern vorbehalten · <a href="info.html">Über diese Seite &amp; Datenschutz</a></footer>
+<footer>© Andreas Jedek · Alle Rechte an den Bildern vorbehalten · <a href="info.html">Über diese Seite &amp; Datenschutz</a><br><span id="zaehler" class="zaehler" hidden></span></footer>
 <dialog id="lupe" aria-label="Großansicht">
 <button id="zu" aria-label="Schließen">×</button>
 <button id="rueck" aria-label="Vorheriges Bild">‹</button>
@@ -254,7 +255,10 @@ figure[hidden]{display:none}
 <div class="fortschritt"></div>
 </dialog>
 <script>
-(function(){var API='{{API}}';if(API&&!navigator.webdriver){try{fetch(API+'/api/besuch',{method:'POST',keepalive:true});}catch(e){}}})();
+(function(){var API='{{API}}';if(!API||navigator.webdriver)return;
+  fetch(API+'/api/besuch',{method:'POST'}).then(function(r){return r.json();}).then(function(d){
+    var z=document.getElementById('zaehler');if(z&&d.besuche){z.textContent=Number(d.besuche).toLocaleString('de-DE')+' Besuche';z.hidden=false;}
+  }).catch(function(){});})();
 (function(){
   var alle=[].slice.call(document.querySelectorAll('.galerie a')),lupe=document.getElementById('lupe');
   if(!alle.length||!lupe.showModal)return;

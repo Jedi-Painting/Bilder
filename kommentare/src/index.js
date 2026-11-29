@@ -131,16 +131,18 @@ function heute() {
 // Zählt einen Seitenaufruf. Die Kennung enthält das Datum und ist daher nicht über Tage verknüpfbar.
 async function besuch(req, env, cors) {
   const ua = req.headers.get("User-Agent") || "";
-  if (/bot|crawl|spider|slurp|preview|headless/i.test(ua)) return new Response(null, { status: 204, headers: cors });
-  const tag = heute();
-  const ich = await kennung(req, env, tag);
-  await env.DB.prepare(
-    "INSERT INTO besuche (tag, kennung, aufrufe) VALUES (?, ?, 1) " +
-      "ON CONFLICT (tag, kennung) DO UPDATE SET aufrufe = aufrufe + 1"
-  )
-    .bind(tag, ich)
-    .run();
-  return new Response(null, { status: 204, headers: cors });
+  if (!/bot|crawl|spider|slurp|preview|headless/i.test(ua)) {
+    const tag = heute();
+    const ich = await kennung(req, env, tag);
+    await env.DB.prepare(
+      "INSERT INTO besuche (tag, kennung, aufrufe) VALUES (?, ?, 1) " +
+        "ON CONFLICT (tag, kennung) DO UPDATE SET aufrufe = aufrufe + 1"
+    )
+      .bind(tag, ich)
+      .run();
+  }
+  const r = await env.DB.prepare("SELECT COUNT(*) AS besuche FROM besuche").first();
+  return json({ besuche: r.besuche }, 200, cors);
 }
 
 async function statistik(env) {
